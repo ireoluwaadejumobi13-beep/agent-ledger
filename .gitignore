@@ -1,6 +1,7 @@
+*.key
+*.pyc
 .env
 .env.*
-*.key
+.secrets/
 __pycache__/
-*.pyc
 memo.md

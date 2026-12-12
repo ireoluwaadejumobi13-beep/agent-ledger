@@ -134,18 +134,34 @@ def resolve_ticker(ticker, env):
         raise FetchError("ticker lookup needs COINGECKO_API_KEY")
     base, headers = cfg
     query = urllib.parse.urlencode({"query": ticker})
-    hits = (http_json(f"{base}/search?{query}", headers).get("coins") or [])[:5]
-    for hit in hits:
+    hits = (http_json(f"{base}/search?{query}", headers).get("coins") or [])[:10]
+    # Exact symbol matches first (search ranks name matches too, e.g.
+    # "SOL" can surface Solstice/SLX ahead of Solana itself), then by
+    # market-cap rank so the canonical token wins over clones.
+    hits.sort(key=lambda h: (
+        (h.get("symbol") or "").lower() != ticker.lower(),
+        h.get("market_cap_rank") or 10 ** 9))
+    exact = [h for h in hits
+             if (h.get("symbol") or "").lower() == ticker.lower()]
+    # If the ticker matches a coin exactly, never fall through to a
+    # different symbol (SOL must not resolve to Solstice/SLX). Native
+    # coins have no Solana platform mint; try their wrapped form.
+    candidates = exact if exact else hits
+    for hit in candidates:
         coin_id = hit.get("id")
         if not coin_id:
             continue
-        detail = http_json(
-            f"{base}/coins/{coin_id}?localization=false&tickers=false"
-            "&market_data=false&community_data=false&developer_data=false",
-            headers)
-        mint = (detail.get("platforms") or {}).get("solana")
-        if mint and is_valid_mint(mint):
-            return mint
+        for cid in ([coin_id, f"wrapped-{coin_id}"] if exact else [coin_id]):
+            try:
+                detail = http_json(
+                    f"{base}/coins/{cid}?localization=false&tickers=false"
+                    "&market_data=false&community_data=false"
+                    "&developer_data=false", headers)
+            except FetchError:
+                continue
+            mint = (detail.get("platforms") or {}).get("solana")
+            if mint and is_valid_mint(mint):
+                return mint
     return None
 
 

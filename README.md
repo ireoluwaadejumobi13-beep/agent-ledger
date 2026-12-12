@@ -86,6 +86,25 @@ Read-only throughout: no wallet, no signing, no transactions. The API
 key is read from the environment, sent only as a request header, and
 never printed or written to disk (`.gitignore` covers `.env`/keys).
 
+## How CoinGecko API is used
+
+CoinGecko data is the market-data core of every memo. Ticker mode
+resolves a symbol to a Solana mint via `GET /search` then
+`GET /coins/{id}` (`platforms.solana`); the memo's price, market cap,
+FDV, total reserve (liquidity), 24h volume and normalised supply come
+from `GET /onchain/networks/solana/tokens/{mint}`. Every figure is
+attributed in the memo to that endpoint with its fetch timestamp.
+Verified live on the hackathon Analyst plan, 11 Dec 2026.
+
+## Solana integration
+
+The mint account is read directly from Solana mainnet RPC
+(read-only `getAccountInfo` jsonParsed + `getSlot`): mint authority,
+freeze authority, raw supply, decimals, initialised status. CoinGecko
+decimals are cross-checked against on-chain decimals; disagreement
+flags as a CONFLICT in the ledger audit. No wallet connection, no
+signing, no transactions.
+
 ## Honest limitations
 
 - Market figures are only as good as CoinGecko's onchain indexing for
@@ -99,9 +118,10 @@ never printed or written to disk (`.gitignore` covers `.env`/keys).
   transaction history are not checked yet.
 - Public Solana RPC endpoints rate-limit; heavy use needs a dedicated
   RPC URL via `--rpc-url`.
-- Ticker resolution takes the first search hit with a Solana platform
-  address; always confirm the resolved mint printed to stderr is the
-  token you meant.
+- Ticker resolution prefers exact symbol matches (then market-cap
+  rank) and tries the wrapped form for native coins, so SOL resolves
+  to Wrapped SOL rather than a name-alike; still confirm the resolved
+  mint printed to stderr is the token you meant.
 - Not financial advice.
 
 ## Licence
